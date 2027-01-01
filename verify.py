@@ -5,6 +5,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 import yaml
 from pathlib import Path
 from hashlib import sha256
+import socket
 import subprocess
 from shutil import copytree, ignore_patterns
 from tempfile import TemporaryDirectory
@@ -45,20 +46,60 @@ def check_view(source, svg, port):
     assert labels == ["C17 · " + port], labels
     return devices, cables
 
-def check_sheet(folder, source, equipment, port, previous):
-    subprocess.run(["mkdocs", "build", "--strict", "-f", folder/"mkdocs.yml"], check=True)
-    site = folder/"site"
-    assert (site/"office.yaml").read_bytes() == source
-    assert (site/"equipment.svg").read_bytes() == equipment
-    assert (site/"sheet.css").stat().st_size
-    html = (site/"index.html").read_text(encoding="utf-8")
+def check_sheet(read, source, equipment, port, previous):
+    assert read("office.yaml") == source
+    assert read("equipment.svg") == equipment
+    assert read("sheet.css")
+    html = read("index.html").decode("utf-8")
     assert f"C17 · {port}" in html and f"C17 · {previous}" not in html
     assert f"Access {port[0]} → Build 02" in html and f"Access {previous[0]} →" not in html
     for name in ("office.yaml", "plan.svg", "equipment.svg"):
         assert f'href="{name}"' in html
-    plan = (site/"plan.svg").read_bytes()
+    plan = read("plan.svg")
     assert b'data-projection="top"' in plan
     assert check_view(source, plan, port) == check_view(source, equipment, port)
+
+
+def build_sheet(folder, source, equipment, port, previous, *, dirty=False):
+    mode = "--dirty" if dirty else "--strict"
+    subprocess.run(["mkdocs", "build", mode, "-f", folder/"mkdocs.yml"], check=True)
+    check_sheet(lambda name: (folder/"site"/name).read_bytes(), source, equipment, port, previous)
+
+
+def check_preview(folder, before, old, after, new):
+    # Exercise a save with no changes to the Markdown, as an editor would.
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        addr = f"127.0.0.1:{sock.getsockname()[1]}"
+
+    def read(name):
+        with urlopen(f"http://{addr}/{name}", timeout=5) as response:
+            return response.read()
+
+    def expect(source, equipment, port, previous):
+        until = monotonic() + 45
+        while True:
+            if server.poll() is not None:
+                raise RuntimeError("MkDocs preview stopped")
+            try:
+                if read("office.yaml") == source:
+                    break
+            except OSError:
+                pass  # Server may still be starting.
+            if monotonic() >= until:
+                raise TimeoutError(f"Preview did not pick up {port}")
+            sleep(0.25)
+        check_sheet(read, source, equipment, port, previous)
+
+    with subprocess.Popen(["mkdocs", "serve", "--dirty", "--dev-addr", addr,
+                           "-f", folder/"mkdocs.yml"]) as server:
+        try:
+            expect(before, old, "A08", "B08")
+            (folder/"office.yaml").write_bytes(after)
+            expect(after, new, "B08", "A08")
+        finally:
+            server.terminate()
+    print("Live preview refreshed the caption, both diagrams and YAML after a cable move.")
 
 
 def handoff(before, after):
@@ -121,10 +162,15 @@ assert wait("isotopo", scene) == first
 with TemporaryDirectory() as tmp:
     folder = copytree("examples", Path(tmp)/"examples", ignore=ignore_patterns("site", "__pycache__"))
     (folder/"office.yaml").write_bytes(before)
-    check_sheet(folder, before, old, "A08", "B08")
-    check_sheet(Path("examples"), scene, first, "B08", "A08")
+    build_sheet(folder, before, old, "A08", "B08")
+    (folder/"office.yaml").write_bytes(scene)
+    build_sheet(folder, scene, first, "B08", "A08", dirty=True)
+    (folder/"office.yaml").write_bytes(before)
+    build_sheet(folder, before, old, "A08", "B08", dirty=True)
+    build_sheet(Path("examples"), scene, first, "B08", "A08")
     if args.handoff:
         handoff(folder/"site", Path("examples/site"))
+    check_preview(folder, before, old, scene, first)
 subprocess.run(["docker","compose","stop","isotopo"],check=True)
 assert ET.fromstring(post("d2", d2)).tag.endswith("svg")
 print("Verified C17 A08 → B08, 9 devices and 9 edges per view, bad inputs, recovery, MkDocs views and D2 after removal.")

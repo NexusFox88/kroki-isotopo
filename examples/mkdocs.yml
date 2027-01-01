@@ -1,4 +1,6 @@
 site_name: Wiring handoff
+dev_addr: 127.0.0.1:8001
+watch: [office.yaml]
 hooks: [render.py]
 theme:
   name: null

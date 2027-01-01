@@ -23,4 +23,8 @@ def on_files(files, config, **kwargs):
         (c["label"], names[c["from"].split(".")[0]], names[c["to"].split(".")[0]])
         for c in model["connectors"] if c.get("label")
     ]
+    # The handoff depends on the YAML as well as the Markdown. MkDocs skips
+    # disk-backed pages by mtime in dirty builds, so make this page in-memory.
+    index = files.get_file_from_path("index.md")
+    index.content_bytes = Path(index.abs_src_path).read_bytes()
     return files

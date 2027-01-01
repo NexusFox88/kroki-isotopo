@@ -13,7 +13,7 @@ Unzip the download and open `before/index.html` and `after/index.html`. The plan
 Use a fresh directory with Docker Compose and a free localhost port 8000. The [Kroki gateway](https://docs.kroki.io/kroki/setup/third-party-companions/) must support companion discovery. The public kroki.io endpoint does not run this renderer.
 
 ```sh
-git clone --depth 1 --branch v0.2.0 https://github.com/NexusFox88/kroki-isotopo.git
+git clone --depth 1 --branch main https://github.com/NexusFox88/kroki-isotopo.git
 cd kroki-isotopo
 export KROKI_TOKEN="$(openssl rand -hex 24)"
 export COMPANION_IMAGE=ghcr.io/nexusfox88/kroki-isotopo@sha256:3166aa24fcea0cdb1d243289247a542445ec2967402e7d4aef5a9974a04a1d96
@@ -39,6 +39,8 @@ Without an override the source canvas controls the projection. The [editable sce
 ## Publish a static handoff
 
 Install MkDocs 1.6.1 in a virtual environment and run `mkdocs build --strict -f examples/mkdocs.yml`. Open `examples/site/index.html` offline. The sheet lists the cable label and both devices above the drawings. Open either SVG at full size, download the YAML, or print the page on landscape A4. Readers need no scripts, renderer or credentials.
+
+For live preview, run `mkdocs serve --dirty -f examples/mkdocs.yml` and open [localhost:8001](http://127.0.0.1:8001/). The gateway stays on port 8000. Save `examples/office.yaml` to refresh the caption, drawings and source download together. Use a strict build for publication.
 
 To replay the move, copy the `examples` directory to a temporary directory. In that copy, replace `office.yaml` with `before.yaml` and build again with `mkdocs build --strict` from the directory containing `mkdocs.yml`. The line above the drawings changes from **C17 · B08, Access B → Build 02** to **C17 · A08, Access A → Build 02**. The [build hook](examples/render.py) reads the label and endpoints of each labeled connection in `nodes.scene` from the same YAML it sends to both renders. Keep the cable and jack ID in the connector label when editing this example.
 
