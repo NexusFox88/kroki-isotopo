@@ -1,0 +1,2 @@
+site_name: Wiring handoff
+hooks: [render.py]

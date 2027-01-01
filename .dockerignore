@@ -1,0 +1,7 @@
+*
+!*.go
+!go.mod
+!go.sum
+!examples/office.yaml
+!LICENSE
+!notices.sh

@@ -1,0 +1,46 @@
+# iso-topology for self-hosted Kroki
+
+Build a network handoff from one YAML file. Trace cable **C17** to Access B on the plan, then check the equipment in the isometric view. Both images come from the same saved connections.
+
+![Build 02 connected to port B08](examples/equipment.png)
+
+[Plan view](examples/plan.png) · [Before the move](examples/before.yaml) · [After the move](examples/office.yaml)
+
+## Try it locally
+
+Use a fresh directory with Docker Compose and a free localhost port 8000. The [Kroki gateway](https://docs.kroki.io/kroki/setup/third-party-companions/) must support companion discovery. The public kroki.io endpoint does not run this renderer.
+
+```sh
+git clone https://github.com/NexusFox88/kroki-isotopo.git
+cd kroki-isotopo
+export KROKI_TOKEN="$(openssl rand -hex 24)"
+export COMPANION_IMAGE=local/isotopo:check
+docker build -t "$COMPANION_IMAGE" .
+docker compose up -d
+docker compose logs -f isotopo
+```
+
+Wait for `registered=true`, then press Ctrl+C to stop following logs. Keep the same shell.
+
+```sh
+curl -fsS -H 'Content-Type: text/plain' --data-binary @examples/office.yaml \
+  'http://localhost:8000/isotopo/svg?projection=top' -o plan.svg
+curl -fsS -H 'Content-Type: text/plain' --data-binary @examples/office.yaml \
+  'http://localhost:8000/isotopo/svg?projection=iso' -o equipment.svg
+```
+
+Without an override the source canvas controls the projection. The [editable scene](examples/office.yaml) uses iso-topology v0.36.0. Open it locally in [Studio](https://iso-topology.beauty/guides/studio) or change the last connector and rebuild. See the [original network exercise](https://github.com/NexusFox88/iso-topology/tree/v0.36.0/docs/assets/office-network), licensed under Apache-2.0.
+
+## Publish a static handoff
+
+Install MkDocs 1.6.1 in a virtual environment and run `mkdocs build --strict -f examples/mkdocs.yml`. The [build hook](examples/render.py) only reads the local scene. Serve `examples/site` as static files. Readers need no renderer or credentials.
+
+`python3 verify.py` exercises both views through the real gateway, checks the moved cable, restarts the gateway and stops the companion to check D2 still works. Only run it on this disposable stack. Remove the stack with `docker compose down`. The site and sources remain on disk.
+
+## Deployment limits
+
+The gateway uses safe mode and a shared registration token. Use an isolated deployment and keep the token out of source control. Do not relax secure mode on an existing installation. Only the gateway binds a host port. The companion runs unprivileged on an internal network, with a read-only filesystem and two worker slots. The health probe at `/health` reports process health. Check registration via an actual render. A busy name can take a heartbeat TTL to expire after an unclean shutdown.
+
+This endpoint accepts one self-contained YAML scene up to 256 KiB. Use inline geometry. External resources, custom assets, aliases, scripts and animation are unsupported. Static SVG output is checked before it leaves the worker (8 MiB limit). Requests including queue time have a 12 second budget. Errors use Kroki's JSON error envelope. Use trusted input and normal gateway access controls. The child process has no token and uses the in-memory renderer. It shares the container's network namespace.
+
+This is an independently maintained companion. Report issues here, not to the Kroki maintainers.
