@@ -1,5 +1,7 @@
 """Exercise a private, disposable Compose project, including gateway restart."""
+from argparse import ArgumentParser
 from collections import Counter
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 import yaml
 from pathlib import Path
 from hashlib import sha256
@@ -59,6 +61,24 @@ def check_sheet(folder, source, equipment, port, previous):
     assert check_view(source, plan, port) == check_view(source, equipment, port)
 
 
+def handoff(before, after):
+    # Copy only reviewed files. Never include local build output, env files,
+    # absolute paths or timestamps in the public package.
+    names = ("index.html", "sheet.css", "office.yaml", "plan.svg", "equipment.svg")
+    files = {name: Path(name) for name in ("LICENSE", "FONT-LICENSE.txt")}
+    for name, site in (("before", before), ("after", after)):
+        files.update({f"{name}/{item}": site/item for item in names})
+    with ZipFile("wiring-handoff.zip", "w") as bundle:
+        for name, path in sorted(files.items()):
+            info = ZipInfo(name)
+            info.external_attr = 0o100644 << 16
+            bundle.writestr(info, path.read_bytes(), compress_type=ZIP_DEFLATED)
+
+
+parser = ArgumentParser(description=__doc__)
+parser.add_argument("--handoff", action="store_true",
+                    help="Write both verified sites to wiring-handoff.zip")
+args = parser.parse_args()
 before = Path("examples/before.yaml").read_bytes()
 scene = Path("examples/office.yaml").read_bytes()
 d2 = b"client -> api"
@@ -102,7 +122,9 @@ with TemporaryDirectory() as tmp:
     folder = copytree("examples", Path(tmp)/"examples", ignore=ignore_patterns("site", "__pycache__"))
     (folder/"office.yaml").write_bytes(before)
     check_sheet(folder, before, old, "A08", "B08")
-check_sheet(Path("examples"), scene, first, "B08", "A08")
+    check_sheet(Path("examples"), scene, first, "B08", "A08")
+    if args.handoff:
+        handoff(folder/"site", Path("examples/site"))
 subprocess.run(["docker","compose","stop","isotopo"],check=True)
 assert ET.fromstring(post("d2", d2)).tag.endswith("svg")
 print("Verified C17 A08 → B08, 9 devices and 9 edges per view, bad inputs, recovery, MkDocs views and D2 after removal.")

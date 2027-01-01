@@ -40,7 +40,14 @@ jobs:
           docker compose up -d
           docker run --rm --read-only --network none --cap-drop ALL --security-opt no-new-privileges "$COMPANION_IMAGE" worker --check
           docker image inspect --format 'Companion image bytes {{.Size}}' "$COMPANION_IMAGE"
-          python3 verify.py
+          python3 verify.py --handoff
+          sha256sum wiring-handoff.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wiring-handoff
+          path: wiring-handoff.zip
+          if-no-files-found: error
+          retention-days: 7
       - if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
         run: docker save "$COMPANION_IMAGE" | gzip > image.tar.gz
       - if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'

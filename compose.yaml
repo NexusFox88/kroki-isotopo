@@ -8,7 +8,7 @@ services:
     ports: ["127.0.0.1:8000:8000"]
     networks: [default, rendering]
   isotopo:
-    image: ${COMPANION_IMAGE:-ghcr.io/nexusfox88/kroki-isotopo:0.1.0}
+    image: ${COMPANION_IMAGE:-ghcr.io/nexusfox88/kroki-isotopo:0.2.0}
     depends_on: [kroki]
     environment:
       KROKI_COMPANION_REGISTRATION_TOKEN: ${KROKI_TOKEN:?Set KROKI_TOKEN first}

@@ -12,6 +12,7 @@ FROM scratch
 LABEL org.opencontainers.image.source="https://github.com/NexusFox88/kroki-isotopo"
 COPY --from=build /out/ /
 COPY LICENSE /notices/LICENSE
+COPY FONT-LICENSE.txt /notices/FONT-LICENSE.txt
 USER 65532:65532
 EXPOSE 8080
 ENTRYPOINT ["/isotopo"]

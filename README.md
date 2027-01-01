@@ -4,22 +4,26 @@ Build a network handoff from one YAML file. Trace cable **C17** to Access B on t
 
 ![Build 02 connected to port B08](examples/equipment.png)
 
-[Plan view](examples/plan.png) · [Before the move](examples/before.yaml) · [After the move](examples/office.yaml)
+[Download both handoffs](https://github.com/NexusFox88/kroki-isotopo/releases/download/v0.2.0/wiring-handoff.zip) · [Plan view](examples/plan.png) · [Before the move](examples/before.yaml) · [After the move](examples/office.yaml)
 
-## Try it locally
+Unzip the download and open `before/index.html` and `after/index.html`. The plan moves C17 from A08 to B08. Both files work offline and include a link to the editable YAML. You only need Docker to regenerate the drawings.
+
+## Run your own build
 
 Use a fresh directory with Docker Compose and a free localhost port 8000. The [Kroki gateway](https://docs.kroki.io/kroki/setup/third-party-companions/) must support companion discovery. The public kroki.io endpoint does not run this renderer.
 
 ```sh
-git clone https://github.com/NexusFox88/kroki-isotopo.git
+git clone --depth 1 --branch v0.2.0 https://github.com/NexusFox88/kroki-isotopo.git
 cd kroki-isotopo
 export KROKI_TOKEN="$(openssl rand -hex 24)"
-export COMPANION_IMAGE=ghcr.io/nexusfox88/kroki-isotopo@sha256:ba6231927b44cf54a46c40ae8bb919293528d6ac21b14a5b2f72b2e6fa9a22e5
+export COMPANION_IMAGE=ghcr.io/nexusfox88/kroki-isotopo:0.2.0
 docker compose up -d
 docker compose logs -f isotopo
 ```
 
-The published [v0.1.0 image](https://github.com/NexusFox88/kroki-isotopo/releases/tag/v0.1.0) targets Linux amd64. On other architectures, replace the `COMPANION_IMAGE` line with `export COMPANION_IMAGE=local/isotopo:check` and run `docker build -t "$COMPANION_IMAGE" .` before starting Compose.
+The published [v0.2.0 image](https://github.com/NexusFox88/kroki-isotopo/releases/tag/v0.2.0) targets Linux amd64. For a local Linux arm64 build, replace the `COMPANION_IMAGE` line with `export COMPANION_IMAGE=local/isotopo:check` and run `docker build -t "$COMPANION_IMAGE" .` before starting Compose.
+
+Use a Linux kernel with seccomp and [thread synchronization error reporting](https://man7.org/linux/man-pages/man2/seccomp.2.html) (5.7 or later). Before the service registers, a worker checks that opening files and creating sockets both fail. If the check fails, use a supported host. Keep the container security options enabled.
 
 Wait for `registered=true`, then press Ctrl+C to stop following logs. Keep the same shell.
 
@@ -38,13 +42,17 @@ Install MkDocs 1.6.1 in a virtual environment and run `mkdocs build --strict -f 
 
 To replay the move, copy the `examples` directory to a temporary directory. In that copy, replace `office.yaml` with `before.yaml` and build again with `mkdocs build --strict` from the directory containing `mkdocs.yml`. The line above the drawings changes from **C17 · B08, Access B → Build 02** to **C17 · A08, Access A → Build 02**. The [build hook](examples/render.py) reads the label and endpoints of each labeled connection in `nodes.scene` from the same YAML it sends to both renders. Keep the cable and jack ID in the connector label when editing this example.
 
-`python3 verify.py` exercises both views through the real gateway, checks the moved cable, restarts the gateway and stops the companion to check D2 still works. Only run it on this disposable stack. Remove the stack with `docker compose down`. The site and sources remain on disk.
+`python3 verify.py` exercises both views through the real gateway, checks the moved cable, restarts the gateway and stops the companion to check D2 still works. Add `--handoff` to package the verified pages as `wiring-handoff.zip`. Only run it on this disposable stack. Remove the stack with `docker compose down`. The site and sources remain on disk.
 
 ## Deployment limits
 
 The gateway uses safe mode and a shared registration token. Use an isolated deployment and keep the token out of source control. Do not relax secure mode on an existing installation. Only the gateway binds a host port. The companion runs unprivileged on an internal network, with a read-only filesystem and two worker slots. The health probe at `/health` reports process health. Check registration via an actual render. A busy name can take a heartbeat TTL to expire after an unclean shutdown.
 
-This endpoint accepts one self-contained YAML scene up to 256 KiB. Use inline geometry. External resources, custom assets, aliases, scripts and animation are unsupported. Static SVG output is checked before it leaves the worker (8 MiB limit). Requests including queue time have a 12 second budget. Errors use Kroki's JSON error envelope. Use trusted input and normal gateway access controls. The child process has no token and uses the in-memory renderer. It shares the container's network namespace.
+This endpoint accepts one self-contained YAML scene up to 256 KiB. Use inline geometry. External resources, custom assets, aliases, scripts and animation are unsupported. Static SVG output is checked before it leaves the worker (8 MiB limit). Requests including queue time have a 12 second budget. Errors use Kroki's JSON error envelope. Use trusted input and normal gateway access controls.
+
+Each request runs in a fresh process. The parent sends the scene over stdin and reads SVG from stdout. Only the parent receives the gateway token in its environment. A Linux system call allowlist applies to all worker threads before the first input byte. It excludes opening files, creating sockets and running other programs.
+
+The processes share a container and network namespace. Keep the internal network, resource limits and gateway controls in place. Native non-Linux builds are for development and omit the Linux filter. See [the worker policy](restrict_linux.go) and [the font licenses](FONT-LICENSE.txt).
 
 | HTTP status | What to do |
 | --- | --- |
