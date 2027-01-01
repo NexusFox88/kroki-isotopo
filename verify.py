@@ -1,6 +1,6 @@
 """Exercise a private, disposable Compose project, including gateway restart."""
 from collections import Counter
-import json
+import yaml
 from pathlib import Path
 import subprocess
 from time import monotonic, sleep
@@ -8,8 +8,10 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from xml.etree import ElementTree as ET
 
-def post(route, data):
+def post(route, data, projection=None):
     url = "http://127.0.0.1:8000/" + route + "/svg"
+    if projection:
+        url += "?projection=" + projection
     with urlopen(Request(url, data=data, headers={"Content-Type":"text/plain"}), timeout=20) as r:
         assert r.headers.get_content_type() == "image/svg+xml"
         return r.read()
@@ -24,9 +26,19 @@ def wait(route, data):
                 raise
             sleep(2)
 
-def facts(svg):
+def check_view(source, svg, port):
+    scene = yaml.safe_load(source)["nodes"]["scene"]
     root = ET.fromstring(svg)
-    return Counter((e.get("data-from"), e.get("data-to")) for e in root.iter() if "data-connector" in e.attrib)
+    devices = Counter(e.get("data-part-id") for e in root.iter() if "data-part-id" in e.attrib)
+    cables = Counter((e.get("data-from"), e.get("data-to"))
+                     for e in root.iter() if "data-connector" in e.attrib)
+    expected = Counter((c["from"].split(".")[0], c["to"].split(".")[0])
+                       for c in scene["connectors"])
+    assert devices == Counter(part["id"] for part in scene["parts"])
+    assert cables == expected
+    labels = [e.text for e in root.findall(".//{*}text") if (e.text or "").startswith("C17")]
+    assert labels == ["C17 · " + port], labels
+    return devices, cables
 
 before = Path("examples/before.yaml").read_bytes()
 scene = Path("examples/office.yaml").read_bytes()
@@ -34,10 +46,15 @@ d2 = b"client -> api"
 wait("d2", d2)
 first = wait("isotopo", scene)
 old = post("isotopo", before)
-assert b"C17" in first and "C17 · B08".encode() in first and "C17 · A08".encode() in old
-assert facts(first) - facts(old) == Counter({("sw_b","build"):1})
-assert facts(old) - facts(first) == Counter({("sw_a","build"):1})
-assert sum(facts(first).values()) == 9
+devices, cables = check_view(scene, first, "B08")
+old_devices, old_cables = check_view(before, old, "A08")
+assert devices == old_devices and sum(devices.values()) == 9
+assert cables - old_cables == Counter({("sw_b", "build"): 1})
+assert old_cables - cables == Counter({("sw_a", "build"): 1})
+assert sum(cables.values()) == 9
+old_plan = post("isotopo", before, "top")
+assert b'data-projection="top"' in old_plan
+assert check_view(before, old_plan, "A08") == (devices, old_cables)
 for source in (b"nodes: [", b"image: file:///etc/passwd", b"label: https://example.org", b"a" * 270000):
     try:
         post("isotopo", source)
@@ -51,9 +68,10 @@ subprocess.run(["mkdocs","build","-s","-f","examples/mkdocs.yml"],check=True)
 site = Path("examples/site")
 plan = (site/"plan.svg").read_bytes()
 assert (site/"equipment.svg").read_bytes() == first
-assert b'data-projection="top"' in plan and facts(plan) == facts(first)
+assert b'data-projection="top"' in plan
+assert check_view(scene, plan, "B08") == (devices, cables)
 assert "plan.svg" in (site/"index.html").read_text()
 assert (site/"office.yaml").read_bytes() == scene
 subprocess.run(["docker","compose","stop","isotopo"],check=True)
 assert ET.fromstring(post("d2", d2)).tag.endswith("svg")
-print("Verified C17 A08 → B08, 9 edges, bad inputs, recovery, MkDocs views and D2 after removal.")
+print("Verified C17 A08 → B08, 9 devices and 9 edges per view, bad inputs, recovery, MkDocs views and D2 after removal.")
