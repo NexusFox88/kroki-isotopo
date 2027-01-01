@@ -14,11 +14,12 @@ Use a fresh directory with Docker Compose and a free localhost port 8000. The [K
 git clone https://github.com/NexusFox88/kroki-isotopo.git
 cd kroki-isotopo
 export KROKI_TOKEN="$(openssl rand -hex 24)"
-export COMPANION_IMAGE=local/isotopo:check
-docker build -t "$COMPANION_IMAGE" .
+export COMPANION_IMAGE=ghcr.io/nexusfox88/kroki-isotopo@sha256:ba6231927b44cf54a46c40ae8bb919293528d6ac21b14a5b2f72b2e6fa9a22e5
 docker compose up -d
 docker compose logs -f isotopo
 ```
+
+The published [v0.1.0 image](https://github.com/NexusFox88/kroki-isotopo/releases/tag/v0.1.0) targets Linux amd64. On other architectures, replace the `COMPANION_IMAGE` line with `export COMPANION_IMAGE=local/isotopo:check` and run `docker build -t "$COMPANION_IMAGE" .` before starting Compose.
 
 Wait for `registered=true`, then press Ctrl+C to stop following logs. Keep the same shell.
 
@@ -42,5 +43,13 @@ Install MkDocs 1.6.1 in a virtual environment and run `mkdocs build --strict -f 
 The gateway uses safe mode and a shared registration token. Use an isolated deployment and keep the token out of source control. Do not relax secure mode on an existing installation. Only the gateway binds a host port. The companion runs unprivileged on an internal network, with a read-only filesystem and two worker slots. The health probe at `/health` reports process health. Check registration via an actual render. A busy name can take a heartbeat TTL to expire after an unclean shutdown.
 
 This endpoint accepts one self-contained YAML scene up to 256 KiB. Use inline geometry. External resources, custom assets, aliases, scripts and animation are unsupported. Static SVG output is checked before it leaves the worker (8 MiB limit). Requests including queue time have a 12 second budget. Errors use Kroki's JSON error envelope. Use trusted input and normal gateway access controls. The child process has no token and uses the in-memory renderer. It shares the container's network namespace.
+
+| HTTP status | What to do |
+| --- | --- |
+| 400 | Check the scene, projection and unsupported features. |
+| 404 | Check the route and wait for registration after a gateway restart. |
+| 413 | Reduce the source to 256 KiB or less. |
+| 503 | Retry after a worker becomes available. |
+| 504 | Simplify the scene or split it across diagrams. |
 
 This is an independently maintained companion. Report issues here, not to the Kroki maintainers.

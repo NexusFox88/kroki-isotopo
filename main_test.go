@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func office(t *testing.T) []byte {
@@ -98,6 +99,27 @@ func TestResponses(t *testing.T) {
 		h.ServeHTTP(w, httptest.NewRequest("POST", "/isotopo/svg"+tc.path, bytes.NewReader(make([]byte, tc.n))))
 		if w.Code != tc.status || !json.Valid(w.Body.Bytes()) {
 			t.Error(tc, w.Code)
+		}
+	}
+}
+
+func TestTimeoutReleasesWorker(t *testing.T) {
+	h := handler(func(ctx context.Context, b []byte, p string) ([]byte, error) {
+		if p == "iso" {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+		svg, err := draw(b, p)
+		return []byte(svg), err
+	})
+	for _, projection := range []string{"iso", "iso", "top"} {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		req := httptest.NewRequest("POST", "/isotopo/svg?projection="+projection, bytes.NewReader(office(t))).WithContext(ctx)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		cancel()
+		if projection == "iso" && w.Code != 504 || projection == "top" && (w.Code != 200 || !strings.Contains(w.Body.String(), "C17 · B08")) {
+			t.Fatalf("%s: got %d", projection, w.Code)
 		}
 	}
 }
