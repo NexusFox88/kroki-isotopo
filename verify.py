@@ -2,6 +2,7 @@
 from collections import Counter
 import yaml
 from pathlib import Path
+from hashlib import sha256
 import subprocess
 from shutil import copytree, ignore_patterns
 from tempfile import TemporaryDirectory
@@ -62,7 +63,9 @@ before = Path("examples/before.yaml").read_bytes()
 scene = Path("examples/office.yaml").read_bytes()
 d2 = b"client -> api"
 wait("d2", d2)
+started = monotonic()
 first = wait("isotopo", scene)
+print(f"Gateway D2 ready to first isotopo response: {monotonic()-started:.2f}s")
 old = post("isotopo", before)
 devices, cables = check_view(scene, first, "B08")
 old_devices, old_cables = check_view(before, old, "A08")
@@ -73,6 +76,18 @@ assert sum(cables.values()) == 9
 old_plan = post("isotopo", before, "top")
 assert b'data-projection="top"' in old_plan
 assert check_view(before, old_plan, "A08") == (devices, old_cables)
+for port, source, equipment in (("A08", before, old), ("B08", scene, first)):
+    for projection in ("iso", "top"):
+        started = monotonic()
+        views = [post("isotopo", source, projection) for _ in range(3)]
+        assert views[0] == views[1] == views[2]
+        if projection == "iso":
+            assert views[0] == equipment
+        else:
+            assert b'data-projection="top"' in views[0]
+        check_view(source, views[0], port)
+        print(f"{port} {projection} 3 identical renders, {(monotonic()-started)/3:.3f}s mean, "
+              f"{len(views[0])} bytes, SHA256 {sha256(views[0]).hexdigest()}")
 for source in (b"nodes: [", b"image: file:///etc/passwd", b"label: https://example.org", b"a" * 270000):
     try:
         post("isotopo", source)

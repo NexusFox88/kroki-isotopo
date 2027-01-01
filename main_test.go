@@ -103,17 +103,43 @@ func TestResponses(t *testing.T) {
 	}
 }
 
+// Launch the real worker entry point from the test executable.
+func TestMain(m *testing.M) {
+	if len(os.Args) == 3 && os.Args[1] == "worker" {
+		if os.Getenv("KROKI_COMPANION_REGISTRATION_TOKEN") != "" {
+			os.Exit(4)
+		}
+		main()
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
 func TestTimeoutReleasesWorker(t *testing.T) {
+	t.Setenv("KROKI_COMPANION_REGISTRATION_TOKEN", "test-only")
+	if _, err := worker(t.Context(), nil, "--check"); err != nil {
+		t.Fatal(err)
+	}
+	// Hold stdin open without sending EOF. Both processes must be killed
+	// and reaped before a new diagram can use their slots.
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	defer writer.Close()
 	h := handler(func(ctx context.Context, b []byte, p string) ([]byte, error) {
 		if p == "iso" {
-			<-ctx.Done()
-			return nil, ctx.Err()
+			return runWorker(ctx, reader, p)
 		}
-		svg, err := draw(b, p)
-		return []byte(svg), err
+		return worker(ctx, b, p)
 	})
 	for _, projection := range []string{"iso", "iso", "top"} {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		timeout := 500 * time.Millisecond
+		if projection == "top" {
+			timeout = renderLimit
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), timeout)
 		req := httptest.NewRequest("POST", "/isotopo/svg?projection="+projection, bytes.NewReader(office(t))).WithContext(ctx)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)

@@ -25,6 +25,12 @@ type renderer func(context.Context, []byte, string) ([]byte, error)
 
 func main() {
 	if len(os.Args) == 3 && os.Args[1] == "worker" {
+		if err := restrictWorker(); err != nil {
+			os.Exit(3)
+		}
+		if os.Args[2] == "--check" {
+			return
+		}
 		src, err := io.ReadAll(io.LimitReader(os.Stdin, maxSource+1))
 		if err != nil || len(src) > maxSource {
 			os.Exit(1)
@@ -55,6 +61,13 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// Never advertise an unusable renderer or fall back to unrestricted execution.
+	check, cancelCheck := context.WithTimeout(ctx, renderLimit)
+	_, err = worker(check, nil, "--check")
+	cancelCheck()
+	if err != nil {
+		log.Fatal("worker startup failed. Check Linux seccomp and thread synchronization support: ", err)
+	}
 	srv := &http.Server{Addr: ":8080", Handler: handler(worker), ReadTimeout: 8 * time.Second, WriteTimeout: 22 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 32 << 10}
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -70,13 +83,17 @@ func main() {
 // Render each request in a disposable process. Never pass the gateway token,
 // a source path, or operator-supplied environment variables to the child.
 func worker(ctx context.Context, src []byte, projection string) ([]byte, error) {
+	return runWorker(ctx, bytes.NewReader(src), projection)
+}
+
+func runWorker(ctx context.Context, input io.Reader, projection string) ([]byte, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, err
 	}
 	cmd := exec.CommandContext(ctx, exe, "worker", projection)
 	cmd.Env = []string{"GOMEMLIMIT=192MiB", "GOMAXPROCS=2"}
-	cmd.Stdin = bytes.NewReader(src)
+	cmd.Stdin = input
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	err = cmd.Run()
