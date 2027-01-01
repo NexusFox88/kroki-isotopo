@@ -16,7 +16,7 @@ Use a fresh directory with Docker Compose and a free localhost port 8000. The [K
 git clone --depth 1 --branch v0.2.0 https://github.com/NexusFox88/kroki-isotopo.git
 cd kroki-isotopo
 export KROKI_TOKEN="$(openssl rand -hex 24)"
-export COMPANION_IMAGE=ghcr.io/nexusfox88/kroki-isotopo:0.2.0
+export COMPANION_IMAGE=ghcr.io/nexusfox88/kroki-isotopo@sha256:3166aa24fcea0cdb1d243289247a542445ec2967402e7d4aef5a9974a04a1d96
 docker compose up -d
 docker compose logs -f isotopo
 ```

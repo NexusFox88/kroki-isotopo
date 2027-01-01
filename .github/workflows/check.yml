@@ -18,10 +18,10 @@ jobs:
     env:
       COMPANION_IMAGE: local/isotopo:check
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.26'
       - run: go vet ./... && go test -v -race ./...
@@ -42,16 +42,23 @@ jobs:
           docker image inspect --format 'Companion image bytes {{.Size}}' "$COMPANION_IMAGE"
           python3 verify.py --handoff
           sha256sum wiring-handoff.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wiring-handoff
           path: wiring-handoff.zip
           if-no-files-found: error
           retention-days: 7
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wiring-handoff
+          path: delivered
+      - if: github.event_name == 'workflow_dispatch'
+        run: cmp wiring-handoff.zip delivered/wiring-handoff.zip
       - if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
         run: docker save "$COMPANION_IMAGE" | gzip > image.tar.gz
       - if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: checked-image
           path: image.tar.gz
@@ -64,7 +71,7 @@ jobs:
       packages: write
       contents: read
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: checked-image
       - env:
