@@ -1,11 +1,3 @@
-# Build 02
+# Wiring handoff
 
-Trace **C17** to the jack on Access B. Check the plan before moving the cable.
-
-![Port plan](plan.svg)
-
-## Equipment positions
-
-![Equipment](equipment.svg)
-
-[Download the editable scene](office.yaml)
+Use the plan to trace the cable, then check the equipment positions. Open either drawing at full size for a closer look.

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ config.site_name | e }}</title>
+  <link rel="stylesheet" href="sheet.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div>{{ page.content }}</div>
+      <a href="office.yaml" download>Download YAML <span aria-hidden="true">↓</span></a>
+    </header>
+    {% for cable, source, target in config.extra.routes %}
+    <div class="wire">
+      <strong>{{ cable | e }}</strong>
+      <span>{{ source | e }} → {{ target | e }}</span>
+    </div>
+    {% endfor %}
+    <section aria-label="Drawings">
+      {% for view, title in [('plan', 'Port plan'), ('equipment', 'Equipment positions')] %}
+      <a href="{{ view }}.svg">
+        <h2>{{ title }} <span aria-hidden="true">↗</span></h2>
+        <img src="{{ view }}.svg" alt="Full-size {{ title | lower }}">
+      </a>
+      {% endfor %}
+    </section>
+  </main>
+</body>
+</html>

@@ -3,6 +3,8 @@ from collections import Counter
 import yaml
 from pathlib import Path
 import subprocess
+from shutil import copytree, ignore_patterns
+from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
@@ -40,6 +42,22 @@ def check_view(source, svg, port):
     assert labels == ["C17 · " + port], labels
     return devices, cables
 
+def check_sheet(folder, source, equipment, port, previous):
+    subprocess.run(["mkdocs", "build", "--strict", "-f", folder/"mkdocs.yml"], check=True)
+    site = folder/"site"
+    assert (site/"office.yaml").read_bytes() == source
+    assert (site/"equipment.svg").read_bytes() == equipment
+    assert (site/"sheet.css").stat().st_size
+    html = (site/"index.html").read_text(encoding="utf-8")
+    assert f"C17 · {port}" in html and f"C17 · {previous}" not in html
+    assert f"Access {port[0]} → Build 02" in html and f"Access {previous[0]} →" not in html
+    for name in ("office.yaml", "plan.svg", "equipment.svg"):
+        assert f'href="{name}"' in html
+    plan = (site/"plan.svg").read_bytes()
+    assert b'data-projection="top"' in plan
+    assert check_view(source, plan, port) == check_view(source, equipment, port)
+
+
 before = Path("examples/before.yaml").read_bytes()
 scene = Path("examples/office.yaml").read_bytes()
 d2 = b"client -> api"
@@ -64,14 +82,12 @@ for source in (b"nodes: [", b"image: file:///etc/passwd", b"label: https://examp
         raise AssertionError("unsafe or malformed input accepted")
 subprocess.run(["docker","compose","restart","kroki"],check=True)
 assert wait("isotopo", scene) == first
-subprocess.run(["mkdocs","build","-s","-f","examples/mkdocs.yml"],check=True)
-site = Path("examples/site")
-plan = (site/"plan.svg").read_bytes()
-assert (site/"equipment.svg").read_bytes() == first
-assert b'data-projection="top"' in plan
-assert check_view(scene, plan, "B08") == (devices, cables)
-assert "plan.svg" in (site/"index.html").read_text()
-assert (site/"office.yaml").read_bytes() == scene
+# Rebuild both versions without editing the checkout.
+with TemporaryDirectory() as tmp:
+    folder = copytree("examples", Path(tmp)/"examples", ignore=ignore_patterns("site", "__pycache__"))
+    (folder/"office.yaml").write_bytes(before)
+    check_sheet(folder, before, old, "A08", "B08")
+check_sheet(Path("examples"), scene, first, "B08", "A08")
 subprocess.run(["docker","compose","stop","isotopo"],check=True)
 assert ET.fromstring(post("d2", d2)).tag.endswith("svg")
 print("Verified C17 A08 → B08, 9 devices and 9 edges per view, bad inputs, recovery, MkDocs views and D2 after removal.")

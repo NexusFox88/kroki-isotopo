@@ -2,6 +2,7 @@
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+import yaml
 from mkdocs.structure.files import File
 
 
@@ -15,4 +16,11 @@ def on_files(files, config, **kwargs):
             if response.headers.get_content_type() != "image/svg+xml":
                 raise ValueError("Expected an SVG from Kroki")
             files.append(File.generated(config, name + ".svg", content=response.read()))
+    # Build the handoff text from the exact bytes submitted for both drawings.
+    model = yaml.safe_load(scene)["nodes"]["scene"]
+    names = {p["id"]: p.get("label") or p["id"] for p in model["parts"]}
+    config.extra["routes"] = [
+        (c["label"], names[c["from"].split(".")[0]], names[c["to"].split(".")[0]])
+        for c in model["connectors"] if c.get("label")
+    ]
     return files

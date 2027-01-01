@@ -1,2 +1,6 @@
 site_name: Wiring handoff
 hooks: [render.py]
+theme:
+  name: null
+  custom_dir: sheet
+plugins: []

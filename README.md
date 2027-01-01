@@ -34,7 +34,9 @@ Without an override the source canvas controls the projection. The [editable sce
 
 ## Publish a static handoff
 
-Install MkDocs 1.6.1 in a virtual environment and run `mkdocs build --strict -f examples/mkdocs.yml`. The [build hook](examples/render.py) only reads the local scene. Serve `examples/site` as static files. Readers need no renderer or credentials.
+Install MkDocs 1.6.1 in a virtual environment and run `mkdocs build --strict -f examples/mkdocs.yml`. Open `examples/site/index.html` offline. The sheet lists the cable label and both devices above the drawings. Open either SVG at full size, download the YAML, or print the page on landscape A4. Readers need no scripts, renderer or credentials.
+
+To replay the move, copy the `examples` directory to a temporary directory. In that copy, replace `office.yaml` with `before.yaml` and build again with `mkdocs build --strict` from the directory containing `mkdocs.yml`. The line above the drawings changes from **C17 · B08, Access B → Build 02** to **C17 · A08, Access A → Build 02**. The [build hook](examples/render.py) reads the label and endpoints of each labeled connection in `nodes.scene` from the same YAML it sends to both renders. Keep the cable and jack ID in the connector label when editing this example.
 
 `python3 verify.py` exercises both views through the real gateway, checks the moved cable, restarts the gateway and stops the companion to check D2 still works. Only run it on this disposable stack. Remove the stack with `docker compose down`. The site and sources remain on disk.
 
